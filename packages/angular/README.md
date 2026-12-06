@@ -210,6 +210,20 @@ The native search is visibly labeled, empty results use a polite status region, 
 
 For reactive or template-driven forms, import `ReactiveFormsModule` or `FormsModule` and bind `formControl`/`formControlName` or `ngModel` instead of `value`. CVA writes own selection after the first write; null/empty arrays clear it without user emissions. Standalone new `[value]` arrays replace local edits; `[(value)]` synchronizes the parent. Supply unique IDs and immutable array/option updates. `EgFormSearchableMultiselect` from `@egose/shadcn-theme-ng/form-searchable-multiselect` adds the form label/hint/error layout and forwards `searchLabel`, `searchPlaceholder`, `emptyMessage`, and `removeLabel`.
 
+### Panel and list sizing
+
+Use the optional string inputs `panelClass` for the portaled popover panel and `listClass` for its scrollable options
+list. Add `panelClass="w-[32rem] max-w-[calc(100vw-2rem)]"` and `listClass="max-h-80"` to the example above for a wider
+panel capped on narrow screens and a taller list. The defaults remain `w-64 p-2` for the panel and `max-h-60` with
+automatic scrolling for the list. These utilities are unprefixed for `@egose/shadcn-theme-ng`; with
+`@egose/shadcn-theme-ng-tw`, put `tw:` before each utility.
+
+For application-wide wrapper defaults, import `provideEgFormSearchableMultiselectConfig` from the
+`form-searchable-multiselect` subpath of your package variant. Add
+`provideEgFormSearchableMultiselectConfig({ panelClass: 'w-80 p-3', listClass: 'max-h-72' })` to your app providers.
+A field's inputs override conflicting utilities and keep nonconflicting ones. Omitted or empty inputs fall back to the
+provider config, then the library defaults.
+
 ## Date picker values
 
 By default, `hlm-date-picker` emits a native JS `Date` (or `null` when cleared) via the `dateChange` output. Read it in the

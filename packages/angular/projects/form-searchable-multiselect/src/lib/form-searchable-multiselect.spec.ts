@@ -2,10 +2,43 @@ import { OverlayContainer } from '@angular/cdk/overlay';
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { configureLibraryTestBed } from '../../../../test/setup';
+import { configureLibraryTestBed, settleDom } from '../../../../test/setup';
 import { EgFormSearchableMultiselect } from './form-searchable-multiselect';
 import { provideEgFormSearchableMultiselectConfig } from './form-searchable-multiselect.token';
 import { SelectOption } from '@egose/shadcn-theme-ng/searchable-multiselect';
+
+async function openPicker(fixture: ComponentFixture<unknown>) {
+  const host: HTMLElement = fixture.nativeElement;
+  const trigger = host.querySelector<HTMLButtonElement>('button[hlmpopovertrigger]')!;
+  trigger.click();
+  await fixture.whenStable();
+  await settleDom();
+
+  const overlay = TestBed.inject(OverlayContainer).getContainerElement();
+  const panel = overlay.querySelector<HTMLElement>(
+    `[id="${trigger.getAttribute('aria-controls')}"] hlm-popover-content`,
+  )!;
+  const list = panel.querySelector('[role="checkbox"]')!.closest('label')!.parentElement!;
+  return { overlay, panel, list };
+}
+
+function expectPanelSize(panel: HTMLElement, ...classes: string[]): void {
+  const sizeClasses = Array.from(panel.classList).filter((name) => /^tw:(w|max-w|p)-/.test(name));
+  expect(sizeClasses).toEqual(jasmine.arrayWithExactContents(classes));
+}
+
+function expectOptionsListClasses(list: HTMLElement, heightClass: string, ...extraClasses: string[]): void {
+  expect(Array.from(list.classList)).toEqual(
+    jasmine.arrayWithExactContents([
+      heightClass,
+      'tw:overflow-auto',
+      'tw:flex',
+      'tw:flex-col',
+      'tw:gap-1',
+      ...extraClasses,
+    ]),
+  );
+}
 
 @Component({
   imports: [ReactiveFormsModule, EgFormSearchableMultiselect],
@@ -155,6 +188,12 @@ describe('EgFormSearchableMultiselect', () => {
     expect(host().className).toContain('tw:max-w-xs');
   });
 
+  it('keeps the default panel size and scrollable options layout when styling inputs are omitted', async () => {
+    const { panel, list } = await openPicker(fixture);
+    expectPanelSize(panel, 'tw:w-64', 'tw:p-2');
+    expectOptionsListClasses(list, 'tw:max-h-60');
+  });
+
   it('forwards per-instance show search and chips toggles to the underlying picker', async () => {
     const host = fixture.componentInstance;
     host.form.controls.value.setValue(['angular']);
@@ -220,6 +259,8 @@ describe('EgFormSearchableMultiselect', () => {
       label="Tags"
       [labelClass]="labelClass()"
       [controlClass]="controlClass()"
+      [panelClass]="panelClass()"
+      [listClass]="listClass()"
       [showSearch]="showSearch()"
       [showSelectedChips]="showSelectedChips()"
       [options]="options"
@@ -230,6 +271,8 @@ class ConfigHost {
   readonly form = new FormGroup({ value: new FormControl<string[]>([]) });
   readonly labelClass = signal('');
   readonly controlClass = signal('');
+  readonly panelClass = signal('');
+  readonly listClass = signal('');
   readonly showSearch = signal<boolean | undefined>(undefined);
   readonly showSelectedChips = signal<boolean | undefined>(undefined);
   readonly options = [{ value: 'angular', label: 'Angular' }];
@@ -242,6 +285,8 @@ describe('EgFormSearchableMultiselect global config defaults', () => {
       provideEgFormSearchableMultiselectConfig({
         labelClass: 'tw:text-xs',
         controlClass: 'tw:text-xs',
+        panelClass: 'tw:w-80 tw:p-3 tw:max-w-[calc(100vw-2rem)]',
+        listClass: 'tw:max-h-72 tw:pr-2',
         showSearch: false,
         showSelectedChips: false,
       }),
@@ -265,6 +310,51 @@ describe('EgFormSearchableMultiselect global config defaults', () => {
     expect(label().className).not.toContain('tw:text-xs');
     expect(control().className).toContain('tw:text-lg');
     expect(control().className).not.toContain('tw:text-xs');
+  });
+
+  it('merges and clears instance classes on the open picker without changing the form control', async () => {
+    const host = fixture.componentInstance;
+    const control = host.form.controls.value;
+    control.setValue(['angular']);
+    await fixture.whenStable();
+    const changes = jasmine.createSpy('valueChanges');
+    control.valueChanges.subscribe(changes);
+
+    const { overlay, panel, list } = await openPicker(fixture);
+    const viewportCap = 'tw:max-w-[calc(100vw-2rem)]';
+    const configuredPanelSize = ['tw:w-80', 'tw:p-3', viewportCap];
+    expectPanelSize(panel, ...configuredPanelSize);
+    expectOptionsListClasses(list, 'tw:max-h-72', 'tw:pr-2');
+
+    host.panelClass.set('tw:w-96 tw:p-6 form-picker-panel');
+    host.listClass.set('tw:max-h-80 form-picker-list');
+    await fixture.whenStable();
+    await settleDom();
+    expectPanelSize(panel, 'tw:w-96', 'tw:p-6', viewportCap);
+    expectOptionsListClasses(list, 'tw:max-h-80', 'tw:pr-2', 'form-picker-list');
+    expect(Array.from(overlay.querySelectorAll('.form-picker-panel, .form-picker-list'))).toEqual([panel, list]);
+    expect(fixture.nativeElement.querySelector('.form-picker-panel, .form-picker-list')).toBeNull();
+
+    host.panelClass.set('');
+    await fixture.whenStable();
+    await settleDom();
+    expectPanelSize(panel, ...configuredPanelSize);
+    expect(panel.classList).not.toContain('form-picker-panel');
+    expectOptionsListClasses(list, 'tw:max-h-80', 'tw:pr-2', 'form-picker-list');
+
+    host.listClass.set('');
+    await fixture.whenStable();
+    await settleDom();
+    expectPanelSize(panel, ...configuredPanelSize);
+    expectOptionsListClasses(list, 'tw:max-h-72', 'tw:pr-2');
+    expect(overlay.contains(panel)).toBeTrue();
+    expect(panel.contains(list)).toBeTrue();
+
+    expect(list.querySelector('[role="checkbox"]')!.getAttribute('aria-checked')).toBe('true');
+    expect(control.value).toEqual(['angular']);
+    expect(control.untouched).toBeTrue();
+    expect(control.pristine).toBeTrue();
+    expect(changes).not.toHaveBeenCalled();
   });
 
   it('applies global visibility defaults while explicit per-instance values win', async () => {
