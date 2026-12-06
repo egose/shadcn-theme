@@ -1,12 +1,19 @@
+import { BreakpointObserver, type BreakpointState } from '@angular/cdk/layout';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { HlmCheckbox } from '@egose/shadcn-theme-ng/checkbox';
-import { createColumnHelper, type SortingState } from '@tanstack/angular-table';
-import { EgDataTable, EgDataTableColumnHeader, type EgPaginationNavMode } from '../public-api';
+import { createColumnHelper, flexRenderComponent, type SortingState } from '@tanstack/angular-table';
+import { BehaviorSubject } from 'rxjs';
+import {
+  EgDataTable,
+  EgDataTableColumnHeader,
+  provideEgDataTableLabels,
+  type EgPaginationNavMode,
+} from '../public-api';
 import { defaultEgDataTableFeatures, type EgDataTableFeatures } from './eg-data-table-features';
 import type { EgSortableColumn } from './eg-data-table-column-header';
-import type { EgPaginatedResponse } from './eg-paginated-response';
+import type { EgPaginatedResponse, EgUnknownTotalPage } from './eg-paginated-response';
 
 interface Person {
   readonly name: string;
@@ -239,6 +246,16 @@ function cellTexts(fixture: { nativeElement: HTMLElement }): string[] {
   );
 }
 
+async function render(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }): Promise<void> {
+  fixture.detectChanges();
+  await fixture.whenStable();
+  fixture.detectChanges();
+}
+
+function pagerButton(root: HTMLElement, direction: 'first' | 'previous' | 'next' | 'last'): HTMLButtonElement {
+  return root.querySelector<HTMLButtonElement>(`button[aria-label="Go to ${direction} page"]`)!;
+}
+
 describe('EgDataTable', () => {
   describe('selection identity', () => {
     const identify = (person: Person) => person.email;
@@ -364,7 +381,7 @@ describe('EgDataTable', () => {
       const { fixture, emissions, settle, click, selectedNames, filter } = await setup();
       await click('eg-table-row-selection [role="checkbox"]');
       emissions.length = 0;
-      await click('button[aria-label="Sort by name"]');
+      await click('button[aria-label="Sort by Name"]');
       expect(selectedNames()[0]).toContain('Grace');
       await filter('ada');
       expect(selectedNames()).toEqual([]);
@@ -458,7 +475,7 @@ describe('EgDataTable', () => {
       const { emissions, click, selectedNames, filter } = await setup('table', false);
       await click('eg-table-row-selection [role="checkbox"]');
       emissions.length = 0;
-      await click('button[aria-label="Sort by name"]');
+      await click('button[aria-label="Sort by Name"]');
       expect(selectedNames()[0]).toContain('Grace');
       await filter('ada');
       expect(selectedNames()).toEqual([]);
@@ -618,7 +635,7 @@ describe('EgDataTable', () => {
     await fixture.whenStable();
     expect(cellTexts(fixture)[0]).toBe('Grace');
 
-    fixture.debugElement.query(By.css('button[aria-label="Sort by name"]')).nativeElement.click();
+    fixture.debugElement.query(By.css('button[aria-label="Sort by Name"]')).nativeElement.click();
     fixture.detectChanges();
     await fixture.whenStable();
 
@@ -666,9 +683,14 @@ describe('EgDataTable', () => {
     const fixture = TestBed.createComponent(PageSizeHostComponent);
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(fixture.nativeElement.textContent).toContain('Rows per page');
 
-    fixture.debugElement.query(By.css('hlm-select-trigger button')).nativeElement.click();
+    const pager: HTMLElement = fixture.nativeElement.querySelector('eg-data-table-pagination');
+    const trigger = pager.querySelector<HTMLButtonElement>('hlm-select-trigger button')!;
+    const labelId = trigger.getAttribute('aria-labelledby');
+    expect(labelId).toBeTruthy();
+    expect(pager.querySelector(`span[id="${labelId}"]`)?.textContent?.trim()).toBe('Rows per page');
+
+    trigger.click();
     fixture.detectChanges();
     await fixture.whenStable();
     await fixture.whenStable();
@@ -681,6 +703,657 @@ describe('EgDataTable', () => {
 
     expect(fixture.componentInstance.pageSize).toBe(10);
     document.querySelector('.cdk-overlay-container')?.remove();
+  });
+
+  it('emits one complete page-size change alongside the legacy events', async () => {
+    const fixture = TestBed.createComponent(EgDataTable<Person>);
+    const root: HTMLElement = fixture.nativeElement;
+    fixture.componentRef.setInput('columns', columns);
+    fixture.componentRef.setInput('manualPagination', true);
+    fixture.componentRef.setInput('resetPageOnSizeChange', true);
+    fixture.componentRef.setInput('pageSizes', [1, 2]);
+    fixture.componentRef.setInput('data', {
+      items: [PEOPLE[0]],
+      total: 12,
+      limit: 1,
+      offset: 4,
+      hasPrevious: true,
+      hasNext: true,
+    } satisfies EgPaginatedResponse<Person>);
+    const combined = jasmine.createSpy('paginationChange');
+    const page = jasmine.createSpy('pageChange');
+    const size = jasmine.createSpy('pageSizeChange');
+    fixture.componentInstance.paginationChange.subscribe(combined);
+    fixture.componentInstance.pageChange.subscribe(page);
+    fixture.componentInstance.pageSizeChange.subscribe(size);
+    await render(fixture);
+
+    const sizeTrigger = root.querySelector<HTMLButtonElement>('eg-data-table-pagination hlm-select-trigger button')!;
+    sizeTrigger.click();
+    await render(fixture);
+    const options = document.querySelectorAll<HTMLElement>('hlm-select-item');
+    Array.from(options)
+      .find((item) => item.textContent?.trim() === '2')!
+      .click();
+    await render(fixture);
+    expect(combined).toHaveBeenCalledOnceWith({ pageIndex: 0, pageSize: 2, reason: 'pageSize' });
+    expect(page).toHaveBeenCalledOnceWith(0);
+    expect(size).toHaveBeenCalledOnceWith(2);
+    expect(root.textContent).toContain('Page 5 of 12');
+    expect(sizeTrigger.querySelector('hlm-select-value')?.textContent).toBe('1');
+    fixture.componentRef.setInput('data', {
+      items: PEOPLE,
+      total: 12,
+      limit: 2,
+      offset: 0,
+      hasPrevious: false,
+      hasNext: true,
+    } satisfies EgPaginatedResponse<Person>);
+    await render(fixture);
+    expect(root.textContent).toContain('Page 1 of 6');
+    expect(sizeTrigger.querySelector('hlm-select-value')?.textContent).toBe('2');
+  });
+
+  it('locks an in-flight pager without hiding it or removing the visible rows', async () => {
+    const fixture = TestBed.createComponent(EgDataTable<Person>);
+    const root: HTMLElement = fixture.nativeElement;
+    fixture.componentRef.setInput('columns', columns);
+    fixture.componentRef.setInput('manualPagination', true);
+    fixture.componentRef.setInput('keepRowsWhileLoading', true);
+    fixture.componentRef.setInput('pageSizes', [1, 2]);
+    fixture.componentRef.setInput('data', {
+      items: [PEOPLE[0]],
+      total: 3,
+      limit: 1,
+      offset: 1,
+      hasPrevious: true,
+      hasNext: true,
+    } satisfies EgPaginatedResponse<Person>);
+    const combined = jasmine.createSpy('paginationChange');
+    const page = jasmine.createSpy('pageChange');
+    const size = jasmine.createSpy('pageSizeChange');
+    fixture.componentInstance.paginationChange.subscribe(combined);
+    fixture.componentInstance.pageChange.subscribe(page);
+    fixture.componentInstance.pageSizeChange.subscribe(size);
+    await render(fixture);
+
+    const pager = root.querySelector('eg-data-table-pagination')!;
+    const trigger = pager.querySelector<HTMLButtonElement>('hlm-select-trigger button')!;
+    trigger.click();
+    await render(fixture);
+    const option = Array.from(document.querySelectorAll<HTMLElement>('hlm-select-item')).find(
+      (item) => item.textContent?.trim() === '2',
+    )!;
+    expect(option).toBeDefined();
+
+    fixture.componentRef.setInput('isLoading', true);
+    fixture.componentRef.setInput('paginationDisabled', true);
+    await render(fixture);
+    expect(root.querySelector('eg-data-table-pagination')).toBe(pager);
+    expect(root.textContent).toContain('Page 2 of 3');
+    expect(cellTexts(fixture)).toContain('Grace');
+    expect(trigger.disabled).toBeTrue();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    trigger.click();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    for (const direction of ['first', 'previous', 'next', 'last'] as const) {
+      const button = pagerButton(root, direction);
+      expect(button.disabled).toBeTrue();
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }
+    option.click();
+    await render(fixture);
+    expect(combined).not.toHaveBeenCalled();
+    expect(page).not.toHaveBeenCalled();
+    expect(size).not.toHaveBeenCalled();
+
+    fixture.componentRef.setInput('paginationDisabled', false);
+    fixture.componentRef.setInput('isLoading', false);
+    await render(fixture);
+    expect(trigger.disabled).toBeFalse();
+    pagerButton(root, 'next').click();
+    expect(combined).toHaveBeenCalledOnceWith({ pageIndex: 2, pageSize: 1, reason: 'page' });
+    expect(page).toHaveBeenCalledOnceWith(2);
+    expect(size).not.toHaveBeenCalled();
+  });
+
+  it('uses server navigation flags with and without a known total', async () => {
+    const fixture = TestBed.createComponent(EgDataTable<Person>);
+    const root: HTMLElement = fixture.nativeElement;
+    fixture.componentRef.setInput('columns', columns);
+    fixture.componentRef.setInput('manualPagination', true);
+    fixture.componentRef.setInput('showPageSize', false);
+    fixture.componentRef.setInput('data', {
+      items: PEOPLE,
+      pageIndex: 0,
+      limit: 2,
+      hasPrevious: false,
+      hasNext: true,
+    } satisfies EgUnknownTotalPage<Person>);
+    const changes = jasmine.createSpy('paginationChange');
+    fixture.componentInstance.paginationChange.subscribe(changes);
+    await render(fixture);
+
+    expect(root.textContent).toContain('Page 1');
+    expect(root.textContent).not.toContain('Page 1 of');
+    expect(pagerButton(root, 'first')).toBeNull();
+    expect(pagerButton(root, 'last')).toBeNull();
+    expect(pagerButton(root, 'previous').disabled).toBeTrue();
+    pagerButton(root, 'next').click();
+    expect(changes).toHaveBeenCalledOnceWith({ pageIndex: 1, pageSize: 2, reason: 'page' });
+
+    fixture.componentRef.setInput('data', {
+      items: PEOPLE,
+      pageIndex: 1,
+      limit: 2,
+      hasPrevious: true,
+      hasNext: false,
+    } satisfies EgUnknownTotalPage<Person>);
+    await render(fixture);
+    expect(root.textContent).toContain('Page 2');
+    expect(pagerButton(root, 'next').disabled).toBeTrue();
+    expect(pagerButton(root, 'previous').disabled).toBeFalse();
+
+    fixture.componentRef.setInput('data', {
+      items: PEOPLE,
+      total: 10,
+      offset: 2,
+      limit: 2,
+      hasPrevious: true,
+      hasNext: false,
+    } satisfies EgPaginatedResponse<Person>);
+    await render(fixture);
+    expect(root.textContent).toContain('Page 2 of 5');
+    expect(pagerButton(root, 'last').disabled).toBeTrue();
+  });
+
+  it('preserves and clamps a client page on refresh, and resets for sorting or filtering', async () => {
+    const fixture = TestBed.createComponent(EgDataTable<Person>);
+    const root: HTMLElement = fixture.nativeElement;
+    const rows = [...PEOPLE, { name: 'Tim', email: 'tim@example.com' }];
+    fixture.componentRef.setInput('columns', columns);
+    fixture.componentRef.setInput('data', rows);
+    fixture.componentRef.setInput('defaultPageSize', 1);
+    fixture.componentRef.setInput('preservePageOnDataChange', true);
+    fixture.componentRef.setInput('showToolbar', true);
+    fixture.componentRef.setInput('filterColumnId', 'email');
+    const changes = jasmine.createSpy('paginationChange');
+    const pageChange = jasmine.createSpy('pageChange');
+    fixture.componentInstance.paginationChange.subscribe(changes);
+    fixture.componentInstance.pageChange.subscribe(pageChange);
+    await render(fixture);
+
+    pagerButton(root, 'last').click();
+    await render(fixture);
+    expect(pageChange).toHaveBeenCalledOnceWith(2);
+    pageChange.calls.reset();
+    fixture.componentRef.setInput(
+      'data',
+      rows.map((row) => ({ ...row, name: `${row.name} updated` })),
+    );
+    await render(fixture);
+    expect(cellTexts(fixture)[0]).toBe('Tim updated');
+    expect(root.textContent).toContain('Page 3 of 3');
+
+    fixture.componentRef.setInput('data', PEOPLE);
+    await render(fixture);
+    expect(cellTexts(fixture)[0]).toBe('Ada');
+    expect(changes).toHaveBeenCalledWith({ pageIndex: 1, pageSize: 1, reason: 'data' });
+
+    root.querySelector<HTMLButtonElement>('button[aria-label="Sort by Name"]')!.click();
+    await render(fixture);
+    expect(root.textContent).toContain('Page 1 of 2');
+    expect(pageChange).not.toHaveBeenCalled();
+    pagerButton(root, 'next').click();
+    await render(fixture);
+    pageChange.calls.reset();
+
+    const filter = root.querySelector<HTMLInputElement>('input')!;
+    filter.value = 'example.com';
+    filter.dispatchEvent(new Event('input'));
+    await render(fixture);
+    expect(root.textContent).toContain('Page 1 of 2');
+    expect(changes).toHaveBeenCalledWith({ pageIndex: 0, pageSize: 1, reason: 'reset' });
+    expect(pageChange).not.toHaveBeenCalled();
+  });
+
+  it('does not opt into page retention just because resetKey is set', async () => {
+    const fixture = TestBed.createComponent(EgDataTable<Person>);
+    fixture.componentRef.setInput('columns', columns);
+    fixture.componentRef.setInput('data', PEOPLE);
+    fixture.componentRef.setInput('defaultPageSize', 1);
+    fixture.componentRef.setInput('resetKey', 'january');
+    await render(fixture);
+
+    pagerButton(fixture.nativeElement, 'next').click();
+    await render(fixture);
+    expect(cellTexts(fixture)[0]).toBe('Ada');
+
+    fixture.componentRef.setInput('data', [...PEOPLE]);
+    await render(fixture);
+    expect(cellTexts(fixture)[0]).toBe('Grace');
+  });
+
+  it('keeps state on a same-key refresh and resets it for a new dataset with the same row IDs', async () => {
+    const fixture = TestBed.createComponent(EgDataTable<Person>);
+    const root: HTMLElement = fixture.nativeElement;
+    const rows = [...PEOPLE, { name: 'Tim', email: 'tim@example.com' }];
+    fixture.componentRef.setInput('columns', columns);
+    fixture.componentRef.setInput('data', rows);
+    fixture.componentRef.setInput('resetKey', 'january');
+    fixture.componentRef.setInput('preservePageOnDataChange', true);
+    fixture.componentRef.setInput('defaultPageSize', 1);
+    fixture.componentRef.setInput('pageSizes', [1, 2]);
+    fixture.componentRef.setInput('getRowId', (person: Person) => person.email);
+    fixture.componentRef.setInput('enableSelection', true);
+    fixture.componentRef.setInput('initialRowSelection', { [PEOPLE[0].email]: true });
+    fixture.componentRef.setInput('showToolbar', true);
+    fixture.componentRef.setInput('filterColumnId', 'email');
+    fixture.componentRef.setInput('showColumnToggle', true);
+    fixture.componentRef.setInput('initialSorting', [{ id: 'name', desc: false }]);
+    fixture.componentRef.setInput('initialColumnFilters', [{ id: 'email', value: '@example.com' }]);
+    fixture.componentRef.setInput('initialColumnVisibility', { email: false });
+    const selection = jasmine.createSpy('selectionChange');
+    const pagination = jasmine.createSpy('paginationChange');
+    const filterChange = jasmine.createSpy('filterChange');
+    const columnFiltersChange = jasmine.createSpy('columnFiltersChange');
+    fixture.componentInstance.selectionChange.subscribe(selection);
+    fixture.componentInstance.paginationChange.subscribe(pagination);
+    fixture.componentInstance.filterChange.subscribe(filterChange);
+    fixture.componentInstance.columnFiltersChange.subscribe(columnFiltersChange);
+    await render(fixture);
+    expect(selection).toHaveBeenCalledOnceWith([PEOPLE[0]]);
+
+    root.querySelector<HTMLButtonElement>('button[aria-label="Sort by Name"]')!.click();
+    const filter = root.querySelector<HTMLInputElement>('input')!;
+    expect(filter.value).toBe('@example.com');
+    filter.value = 'example.com';
+    filter.dispatchEvent(new Event('input'));
+    root.querySelector<HTMLButtonElement>('eg-data-table-view-options button')!.click();
+    await render(fixture);
+    const email = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')).find(
+      (item) => item.textContent?.trim() === 'Email',
+    )!;
+    email.click();
+    await render(fixture);
+    email.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await render(fixture);
+
+    const sizeTrigger = root.querySelector<HTMLButtonElement>('eg-data-table-pagination hlm-select-trigger button')!;
+    sizeTrigger.click();
+    await render(fixture);
+    Array.from(document.querySelectorAll<HTMLElement>('hlm-select-item'))
+      .find((item) => item.textContent?.trim() === '2')!
+      .click();
+    await render(fixture);
+    pagerButton(root, 'next').click();
+    await render(fixture);
+    root.querySelector<HTMLElement>('eg-table-row-selection [role="checkbox"]')!.click();
+    await render(fixture);
+    expect(root.textContent).toContain('Page 2 of 2');
+    expect(root.querySelector('th[aria-sort="descending"]')).not.toBeNull();
+    expect(root.textContent).toContain('Email');
+    expect(root.querySelector('tbody tr[data-state="selected"]')).not.toBeNull();
+
+    const refreshed = rows.map((person) => ({ ...person }));
+    fixture.componentRef.setInput('data', refreshed);
+    fixture.componentRef.setInput('resetKey', 'january');
+    await render(fixture);
+    expect(root.textContent).toContain('Page 2 of 2');
+    expect(filter.value).toBe('example.com');
+    expect(root.querySelector('tbody tr[data-state="selected"]')).not.toBeNull();
+    expect(selection.calls.mostRecent().args[0][1]).toBe(refreshed[1]);
+
+    selection.calls.reset();
+    pagination.calls.reset();
+    filterChange.calls.reset();
+    columnFiltersChange.calls.reset();
+    const february = rows.map((person) => ({
+      ...person,
+      name: `${person.name} (February)`,
+      email: person.name === 'Tim' ? 'tim@another.example' : person.email,
+    }));
+    fixture.componentRef.setInput('data', february);
+    fixture.componentRef.setInput('resetKey', 'february');
+    await render(fixture);
+    expect(selection).toHaveBeenCalledOnceWith([]);
+    expect(root.querySelector('tbody tr[data-state="selected"]')).toBeNull();
+    expect(root.textContent).toContain('Page 1 of 2');
+    expect(root.querySelector('th[aria-sort="ascending"]')).not.toBeNull();
+    expect(cellTexts(fixture)).toEqual(['', 'Ada (February)']);
+    expect(filter.value).toBe('@example.com');
+    expect(filterChange).toHaveBeenCalledOnceWith('@example.com');
+    expect(columnFiltersChange).toHaveBeenCalledOnceWith([{ id: 'email', value: '@example.com' }]);
+    expect(pagination).not.toHaveBeenCalled();
+
+    fixture.componentRef.setInput('resetKey', 'march');
+    await render(fixture);
+    expect(filterChange).toHaveBeenCalledTimes(1);
+    expect(columnFiltersChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears an unbound search on key change and notifies the host without changing its sort or server page', async () => {
+    @Component({
+      imports: [EgDataTable],
+      template: `
+        <span class="query">{{ query }}</span>
+        <eg-data-table
+          [columns]="columns"
+          [data]="page"
+          [manualPagination]="true"
+          [showToolbar]="true"
+          [sorting]="sorting"
+          [resetKey]="dataset()"
+          (filterChange)="onFilter($event)"
+        />
+      `,
+    })
+    class ServerDatasetHost {
+      protected readonly columns = columns;
+      protected readonly page: EgUnknownTotalPage<Person> = {
+        items: PEOPLE,
+        pageIndex: 2,
+        limit: 2,
+        hasPrevious: true,
+        hasNext: true,
+      };
+      protected readonly sorting: SortingState = [{ id: 'name', desc: true }];
+      readonly dataset = signal(1);
+      readonly queries: string[] = [];
+      protected query = '';
+
+      protected onFilter(value: string): void {
+        this.query = value;
+        this.queries.push(value);
+      }
+    }
+
+    const fixture = TestBed.createComponent(ServerDatasetHost);
+    const root: HTMLElement = fixture.nativeElement;
+    await render(fixture);
+    const table: EgDataTable<Person> = fixture.debugElement.query(By.directive(EgDataTable)).componentInstance;
+    const sorting = jasmine.createSpy('sortingChange');
+    const pagination = jasmine.createSpy('paginationChange');
+    table.sortingChange.subscribe(sorting);
+    table.paginationChange.subscribe(pagination);
+
+    const filter = root.querySelector<HTMLInputElement>('input')!;
+    filter.value = 'server query';
+    filter.dispatchEvent(new Event('input'));
+    expect(fixture.componentInstance.queries).toEqual(['server query']);
+    fixture.componentInstance.dataset.set(2);
+    await render(fixture);
+    expect(filter.value).toBe('');
+    expect(root.querySelector('.query')?.textContent).toBe('');
+    expect(root.querySelector('th[aria-sort="descending"]')).not.toBeNull();
+    expect(root.textContent).toContain('Page 3');
+    expect(fixture.componentInstance.queries).toEqual(['server query', '']);
+    expect(sorting).not.toHaveBeenCalled();
+    expect(pagination).not.toHaveBeenCalled();
+  });
+
+  it('preserves the pagination default supplied by an existing TanStack feature', async () => {
+    const fixture = TestBed.createComponent(EgDataTable<Person>);
+    const root: HTMLElement = fixture.nativeElement;
+    fixture.componentRef.setInput('columns', columns);
+    fixture.componentRef.setInput('data', PEOPLE);
+    fixture.componentRef.setInput('defaultPageSize', 1);
+    fixture.componentRef.setInput('features', {
+      ...defaultEgDataTableFeatures,
+      preservePage: { getDefaultTableOptions: () => ({ autoResetPageIndex: false }) },
+    });
+    await render(fixture);
+
+    pagerButton(root, 'next').click();
+    await render(fixture);
+    fixture.componentRef.setInput(
+      'data',
+      PEOPLE.map((person) => ({ ...person })),
+    );
+    await render(fixture);
+    expect(cellTexts(fixture)[0]).toBe('Ada');
+    expect(root.textContent).toContain('Page 2 of 2');
+    fixture.componentInstance.resetPagination();
+    await render(fixture);
+    expect(root.textContent).toContain('Page 1 of 2');
+  });
+
+  it('renders all filtered client rows without pagination and can re-enable the pager', async () => {
+    const fixture = TestBed.createComponent(EgDataTable<Person>);
+    const root: HTMLElement = fixture.nativeElement;
+    fixture.componentRef.setInput('columns', columns);
+    fixture.componentRef.setInput('data', PEOPLE);
+    fixture.componentRef.setInput('defaultPageSize', 1);
+    fixture.componentRef.setInput('initialSorting', [{ id: 'name', desc: false }]);
+    fixture.componentRef.setInput('paginate', false);
+    await render(fixture);
+    expect(cellTexts(fixture)).toEqual(['Ada', 'ada@example.com', 'Grace', 'grace@example.com']);
+    expect(root.querySelector('eg-data-table-pagination')).toBeNull();
+
+    fixture.componentRef.setInput('paginate', true);
+    await render(fixture);
+    expect(cellTexts(fixture)).toEqual(['Ada', 'ada@example.com']);
+    expect(pagerButton(root, 'next').disabled).toBeFalse();
+  });
+
+  it('uses controlled sorting and the same column labels in responsive cards and table headers', async () => {
+    const breakpoints = new BehaviorSubject<BreakpointState>({ matches: true, breakpoints: {} });
+    const observe = jasmine.createSpy('observe').and.returnValue(breakpoints);
+    TestBed.configureTestingModule({ providers: [{ provide: BreakpointObserver, useValue: { observe } }] });
+    const fixture = TestBed.createComponent(EgDataTable<Person>);
+    const root: HTMLElement = fixture.nativeElement;
+    const customColumns = columnHelper.columns([
+      columnHelper.accessor('name', {
+        header: ({ column }) =>
+          flexRenderComponent(EgDataTableColumnHeader, { inputs: { column, title: 'Full name' } }),
+        meta: { label: 'Full name' },
+      }),
+      columnHelper.accessor('email', { header: 'Email' }),
+    ]);
+    fixture.componentRef.setInput('columns', customColumns);
+    fixture.componentRef.setInput('data', PEOPLE);
+    fixture.componentRef.setInput('sorting', [{ id: 'name', desc: true }]);
+    fixture.componentRef.setInput('gridBreakpoint', '(max-width: 700px)');
+    fixture.componentRef.setInput('showGridSort', true);
+    fixture.componentRef.setInput('hideFooter', true);
+    const sortChange = jasmine.createSpy('sortingChange');
+    fixture.componentInstance.sortingChange.subscribe(sortChange);
+    await render(fixture);
+
+    expect(observe).toHaveBeenCalledOnceWith('(max-width: 700px)');
+    expect(root.querySelector('table')).toBeNull();
+    expect(root.querySelector('dt')?.textContent?.trim()).toBe('Full name');
+    const sortTrigger = root.querySelector<HTMLButtonElement>('hlm-select-trigger [role="combobox"]')!;
+    expect(sortTrigger.querySelector('hlm-select-value')?.textContent).toBe('Full name');
+    sortTrigger.click();
+    await render(fixture);
+    Array.from(document.querySelectorAll<HTMLElement>('hlm-select-item'))
+      .find((item) => item.textContent?.trim() === 'Email')!
+      .click();
+    await render(fixture);
+
+    expect(sortChange).toHaveBeenCalledOnceWith([{ id: 'email', desc: false }]);
+    expect(sortTrigger.querySelector('hlm-select-value')?.textContent).toBe('Full name');
+    fixture.componentRef.setInput('sorting', [{ id: 'email', desc: false }]);
+    await render(fixture);
+    expect(sortTrigger.querySelector('hlm-select-value')?.textContent).toBe('Email');
+    expect(root.querySelector('dd')?.textContent?.trim()).toBe('Ada');
+
+    breakpoints.next({ matches: false, breakpoints: {} });
+    await render(fixture);
+    expect(root.querySelector('th[aria-sort="ascending"]')?.textContent).toContain('Email');
+    expect(cellTexts(fixture)[0]).toBe('Ada');
+    fixture.destroy();
+    expect(breakpoints.observed).toBeFalse();
+  });
+
+  it('uses a custom sort template in grid view with the shared sorting state', async () => {
+    @Component({
+      imports: [EgDataTable],
+      template: `
+        <eg-data-table
+          [columns]="columns"
+          [gridColumns]="columns"
+          [data]="data"
+          [layout]="layout()"
+          [showGridSort]="true"
+          [gridSortTemplate]="sort"
+        />
+        <ng-template #sort let-options="options" let-sorting="sorting" let-setSorting="setSorting">
+          <button class="custom-sort" (click)="setSorting([{ id: options[0].id, desc: false }])">
+            Order by {{ options[0].label }} ({{ sorting.length }})
+          </button>
+        </ng-template>
+      `,
+    })
+    class GridSortHost {
+      protected readonly columns = columns;
+      protected readonly data = PEOPLE;
+      readonly layout = signal<'grid' | 'table'>('grid');
+    }
+
+    const fixture = TestBed.createComponent(GridSortHost);
+    const root: HTMLElement = fixture.nativeElement;
+    await render(fixture);
+    expect(
+      root.querySelector('hlm-select-trigger [role="combobox"][aria-labelledby^="eg-data-table-grid-sort"]'),
+    ).toBeNull();
+    const customSort = root.querySelector<HTMLButtonElement>('.custom-sort')!;
+    expect(customSort.textContent?.trim()).toBe('Order by Name (0)');
+
+    customSort.click();
+    await render(fixture);
+    expect(customSort.textContent?.trim()).toBe('Order by Name (1)');
+    expect(root.querySelector('dd')?.textContent?.trim()).toBe('Ada');
+
+    fixture.componentInstance.layout.set('table');
+    await render(fixture);
+    expect(root.querySelector('.custom-sort')).toBeNull();
+    expect(root.querySelector('th[aria-sort="ascending"]')?.textContent).toContain('Name');
+  });
+
+  it('supports cell styling, literal text, captions, and native row headers', async () => {
+    const fixture = TestBed.createComponent(EgDataTable<Person>);
+    const root: HTMLElement = fixture.nativeElement;
+    const label = '<b>Ada</b>';
+    const customColumns = columnHelper.columns([
+      columnHelper.accessor('name', {
+        header: 'Name',
+        meta: { rowHeader: true, headerClass: 'tw:text-right', cellClass: 'tw:max-w-xs' },
+      }),
+      columnHelper.accessor('email', { header: 'Email' }),
+    ]);
+    fixture.componentRef.setInput('columns', customColumns);
+    fixture.componentRef.setInput('gridColumns', customColumns);
+    fixture.componentRef.setInput('data', [{ name: label, email: 'ada@example.com' }]);
+    fixture.componentRef.setInput('caption', 'Directory');
+    fixture.componentRef.setInput('striped', true);
+    fixture.componentRef.setInput('wrapCells', true);
+    fixture.componentRef.setInput('renderAsText', true);
+    fixture.componentRef.setInput('rowClass', (_person: Person, layout: string) => [
+      'emphasis',
+      { 'table-emphasis': layout === 'table', 'grid-emphasis': layout === 'grid' },
+    ]);
+    await render(fixture);
+
+    expect(root.querySelector('caption')?.textContent?.trim()).toBe('Directory');
+    expect(root.querySelector('thead th')?.classList.contains('tw:text-right')).toBeTrue();
+    const rowHeader = root.querySelector('tbody th[scope="row"]')!;
+    expect(rowHeader.textContent?.trim()).toBe(label);
+    expect(rowHeader.querySelector('b')).toBeNull();
+    expect(rowHeader.classList.contains('tw:max-w-xs')).toBeTrue();
+    expect(rowHeader.classList.contains('tw:whitespace-normal')).toBeTrue();
+    expect(rowHeader.classList.contains('tw:whitespace-nowrap')).toBeFalse();
+    expect(root.querySelector('tbody tr.emphasis.table-emphasis')).not.toBeNull();
+    expect(root.querySelector('tbody')?.className).toContain('nth-child(even)');
+
+    fixture.componentInstance.layout.set('grid');
+    await render(fixture);
+    expect(root.querySelector('.emphasis.grid-emphasis dl dd')?.textContent?.trim()).toBe(label);
+    expect(root.querySelector('.grid-emphasis dl dd')?.classList.contains('tw:max-w-xs')).toBeTrue();
+  });
+
+  it('uses a loading template until data arrives and retains rows with a refresh indicator', async () => {
+    @Component({
+      imports: [EgDataTable],
+      template: `
+        <eg-data-table
+          [columns]="columns"
+          [data]="data()"
+          [isLoading]="loading()"
+          [keepRowsWhileLoading]="true"
+          [loadingTemplate]="loadingContent"
+          [refreshingTemplate]="refreshingContent"
+        />
+        <ng-template #loadingContent><span role="status">Loading directory</span></ng-template>
+        <ng-template #refreshingContent><span role="status">Refreshing directory</span></ng-template>
+      `,
+    })
+    class LoadingHost {
+      protected readonly columns = columns;
+      readonly data = signal<Person[]>([]);
+      readonly loading = signal(true);
+    }
+    const fixture = TestBed.createComponent(LoadingHost);
+    const root: HTMLElement = fixture.nativeElement;
+    await render(fixture);
+    expect(root.querySelector('[aria-busy="true"] tbody')?.textContent).toContain('Loading directory');
+
+    fixture.componentInstance.data.set([...PEOPLE]);
+    fixture.componentInstance.loading.set(false);
+    await render(fixture);
+    const row = root.querySelector('tbody tr');
+    fixture.componentInstance.loading.set(true);
+    await render(fixture);
+    expect(root.querySelector('[aria-busy="true"] [role="status"]')?.textContent).toBe('Refreshing directory');
+    expect(root.querySelector('tbody tr')).toBe(row);
+    expect(cellTexts(fixture)).toContain('Grace');
+  });
+
+  it('uses scoped labels for table and pager controls, status text, and checkbox names', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideEgDataTableLabels({
+          filterLabel: undefined,
+          filterPlaceholder: 'Buscar…',
+          loading: 'Cargando',
+          goToNextPage: 'Ir a la página siguiente',
+          nextPage: 'Siguiente',
+          pageStatus: (page, count) => `Página ${page}/${count}`,
+          rowCount: (count) => `${count} filas`,
+          rowsPerPage: 'Filas por página',
+          selectRow: 'Seleccionar fila',
+          sortByColumn: (label) => `Ordenar por ${label}`,
+          view: 'Ver',
+        }),
+      ],
+    });
+    const fixture = TestBed.createComponent(EgDataTable<Person>);
+    const root: HTMLElement = fixture.nativeElement;
+    fixture.componentRef.setInput('columns', columns);
+    fixture.componentRef.setInput('data', PEOPLE);
+    fixture.componentRef.setInput('showToolbar', true);
+    fixture.componentRef.setInput('showColumnToggle', true);
+    fixture.componentRef.setInput('enableSelection', true);
+    fixture.componentRef.setInput('isLoading', true);
+    fixture.componentRef.setInput('defaultPageSize', 1);
+    fixture.componentRef.setInput('navMode', 'text');
+    await render(fixture);
+    expect(root.querySelector('[role="status"][aria-label="Cargando"]')).not.toBeNull();
+
+    fixture.componentRef.setInput('isLoading', false);
+    await render(fixture);
+    expect(root.querySelector('input')?.placeholder).toBe('Buscar…');
+    expect(root.querySelector('input')?.getAttribute('aria-label')).toBe('Filter rows');
+    expect(root.querySelector('button[aria-label="Ordenar por Name"]')).not.toBeNull();
+    expect(root.querySelector('eg-data-table-view-options button')?.textContent?.trim()).toBe('Ver');
+    expect(root.querySelector('eg-table-row-selection [role="checkbox"]')?.getAttribute('aria-label')).toBe(
+      'Seleccionar fila',
+    );
+    expect(root.querySelector('button[aria-label="Ir a la página siguiente"]')?.textContent?.trim()).toBe('Siguiente');
+    expect(root.querySelector('[aria-live="polite"]')?.textContent?.trim()).toBe('Página 1/2');
+    expect(root.textContent).toContain('Filas por página');
+    expect(root.textContent).toContain('2 filas');
   });
 
   it('seeds sorting and selection from the initial* inputs', async () => {
@@ -735,7 +1408,7 @@ describe('EgDataTable', () => {
     await fixture.whenStable();
     expect(cellTexts(fixture)[0]).toBe('Zoe');
 
-    fixture.debugElement.query(By.css('button[aria-label="Sort by name"]')).nativeElement.click();
+    fixture.debugElement.query(By.css('button[aria-label="Sort by Name"]')).nativeElement.click();
     fixture.detectChanges();
     await fixture.whenStable();
 
@@ -903,6 +1576,35 @@ describe('EgDataTable', () => {
           .find((column) => column.id === 'email')
           ?.getIsVisible(),
       ).toBeFalse();
+    });
+
+    it('offers the View menu without a filter toolbar so hidden columns can be restored', async () => {
+      const fixture = TestBed.createComponent(EgDataTable<Person>);
+      const root: HTMLElement = fixture.nativeElement;
+      const customColumns = columnHelper.columns([
+        ...columns,
+        columnHelper.display({ id: 'notes', header: 'Notes', cell: () => 'Notes', enableHiding: true }),
+        columnHelper.display({ id: 'action', header: 'Action', cell: () => 'Action' }),
+      ]);
+      fixture.componentRef.setInput('columns', customColumns);
+      fixture.componentRef.setInput('data', PEOPLE);
+      fixture.componentRef.setInput('showColumnToggle', true);
+      fixture.componentRef.setInput('initialColumnVisibility', { notes: false });
+      await render(fixture);
+
+      expect(root.querySelector('input')).toBeNull();
+      expect(root.querySelectorAll('thead th').length).toBe(3);
+      const view = root.querySelector<HTMLButtonElement>('eg-data-table-view-options button')!;
+      expect(view.classList.contains('tw:hidden')).toBeFalse();
+      view.click();
+      await render(fixture);
+      const options = document.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]');
+      expect(Array.from(options).map((item) => item.textContent?.trim())).not.toContain('Action');
+      Array.from(options)
+        .find((item) => item.textContent?.trim() === 'Notes')!
+        .click();
+      await render(fixture);
+      expect(root.querySelectorAll('thead th').length).toBe(4);
     });
 
     it('keeps per-column enableHiding: false disabled even with showColumnToggle', async () => {

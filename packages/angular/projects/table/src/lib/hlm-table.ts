@@ -1,5 +1,6 @@
 import { Directive, input } from '@angular/core';
 import { classes, hlm } from '@egose/shadcn-theme-ng/utils';
+import type { ClassValue } from 'clsx';
 
 /** Density scale shared by table parts and higher-level components (e.g. data-table). */
 export type HlmTableSize = 'sm' | 'default' | 'lg';
@@ -78,10 +79,14 @@ export class HlmTFoot {
   host: { 'data-slot': 'table-row' },
 })
 export class HlmTr {
+  public readonly userClass = input<ClassValue>('', { alias: 'class' });
+
   constructor() {
-    classes(
-      () =>
-        'tw:hover:bg-muted/50 tw:data-[state=selected]:bg-muted tw:border-b tw:transition-colors tw:has-aria-expanded:bg-muted/50',
+    classes(() =>
+      hlm(
+        'tw:hover:bg-muted/50 tw:data-[state=selected]:bg-muted tw:border-b tw:border-border tw:transition-colors tw:has-aria-expanded:bg-muted/50',
+        this.userClass(),
+      ),
     );
   }
 }
@@ -96,12 +101,14 @@ export class HlmTr {
 })
 export class HlmTh {
   public readonly size = input<HlmTableSize>('default');
+  public readonly userClass = input<ClassValue>('', { alias: 'class' });
 
   constructor() {
     classes(() =>
       hlm(
         'tw:text-foreground tw:h-10 tw:px-2 tw:text-start tw:align-middle tw:font-medium tw:whitespace-nowrap tw:[&:has([role=checkbox])]:pe-0',
         this.size() === 'sm' ? 'tw:h-8' : this.size() === 'lg' ? 'tw:h-12' : '',
+        this.userClass(),
       ),
     );
   }
@@ -112,17 +119,19 @@ export class HlmTh {
  * within an HlmTable context.
  */
 @Directive({
-  selector: 'td[hlmTd],td[hlmTableCell]',
+  selector: 'td[hlmTd],td[hlmTableCell],th[hlmTd],th[hlmTableCell]',
   host: { 'data-slot': 'table-cell' },
 })
 export class HlmTd {
   public readonly size = input<HlmTableSize>('default');
+  public readonly userClass = input<ClassValue>('', { alias: 'class' });
 
   constructor() {
     classes(() =>
       hlm(
         'tw:p-2 tw:align-middle tw:whitespace-nowrap tw:[&:has([role=checkbox])]:pe-0',
         this.size() === 'sm' ? 'tw:p-1' : this.size() === 'lg' ? 'tw:p-3' : '',
+        this.userClass(),
       ),
     );
   }

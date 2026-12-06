@@ -3,6 +3,7 @@ import { HlmCheckbox } from '@egose/shadcn-theme-ng/checkbox';
 import type { Row, Table } from '@tanstack/angular-table';
 import type { RowData } from '@tanstack/angular-table';
 import type { EgDataTableFeatures } from './eg-data-table-features';
+import { injectEgDataTableLabels } from './eg-data-table-labels';
 
 /**
  * Header selection checkbox: toggles all page rows.
@@ -15,13 +16,19 @@ import type { EgDataTableFeatures } from './eg-data-table-features';
 @Component({
   selector: 'eg-table-head-selection',
   imports: [HlmCheckbox],
-  host: { class: 'tw:flex', '[attr.aria-label]': 'ariaLabel()' },
-  template: ` <hlm-checkbox [checked]="_checked()" (changed)="table().toggleAllPageRowsSelected($event)" /> `,
+  host: { class: 'tw:flex' },
+  template: `
+    <hlm-checkbox
+      [aria-label]="ariaLabel()"
+      [checked]="_checked()"
+      (changed)="table().toggleAllPageRowsSelected($event)"
+    />
+  `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class EgTableHeadSelection<TData extends RowData> {
   public readonly table = input.required<Table<EgDataTableFeatures, TData>>();
-  public readonly ariaLabel = input<string>('Select all');
+  public readonly ariaLabel = input<string>(injectEgDataTableLabels().selectAll);
 
   protected readonly _checked = computed(() => {
     const table = this.table();
@@ -37,11 +44,17 @@ export class EgTableHeadSelection<TData extends RowData> {
 @Component({
   selector: 'eg-table-row-selection',
   imports: [HlmCheckbox],
-  host: { class: 'tw:flex', '[attr.aria-label]': 'ariaLabel()' },
-  template: ` <hlm-checkbox [checked]="row().getIsSelected()" (changed)="row().toggleSelected($event)" /> `,
+  host: { class: 'tw:flex' },
+  template: `
+    <hlm-checkbox
+      [aria-label]="ariaLabel()"
+      [checked]="row().getIsSelected()"
+      (changed)="row().toggleSelected($event)"
+    />
+  `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class EgTableRowSelection<TData extends RowData> {
   public readonly row = input.required<Row<EgDataTableFeatures, TData>>();
-  public readonly ariaLabel = input<string>('Select row');
+  public readonly ariaLabel = input<string>(injectEgDataTableLabels().selectRow);
 }

@@ -13,6 +13,7 @@ import { EgTableHeadSelection, EgTableRowSelection } from './lib/eg-data-table-s
 export * from './lib/eg-data-table';
 export * from './lib/eg-data-table-column-header';
 export * from './lib/eg-data-table-features';
+export { provideEgDataTableLabels, type EgDataTableLabels } from './lib/eg-data-table-labels';
 export * from './lib/eg-data-table-pagination';
 export * from './lib/eg-data-table-selection';
 export * from './lib/eg-data-table-view-options';

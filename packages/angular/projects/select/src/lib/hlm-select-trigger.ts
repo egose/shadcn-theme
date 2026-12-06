@@ -18,6 +18,7 @@ import type { ClassValue } from 'clsx';
       brnFieldControlDescribedBy
       [forceInvalid]="forceInvalid()"
       [id]="buttonId()"
+      [attr.aria-labelledby]="ariaLabelledBy()"
       [aria-describedby]="ariaDescribedby()"
       [attr.disabled]="wrapperDisabled() ? '' : null"
       [class]="_computedClass()"
@@ -42,6 +43,7 @@ export class HlmSelectTrigger {
 
   public readonly buttonId = input<string>(`hlm-select-trigger-${HlmSelectTrigger._id++}`);
 
+  public readonly ariaLabelledBy = input<string | null>(null, { alias: 'aria-labelledby' });
   public readonly ariaDescribedby = input<string | null>(null);
 
   public readonly wrapperDisabled = input(false);

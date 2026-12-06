@@ -7,13 +7,14 @@ import { lucideSettings2 } from '@ng-icons/lucide';
 import { injectTableContext } from '@tanstack/angular-table';
 import { hlm } from '@egose/shadcn-theme-ng/utils';
 import type { HlmTableSize } from '@egose/shadcn-theme-ng/table';
+import { columnLabel } from './eg-data-table-column-label';
+import { injectEgDataTableLabels, type EgDataTableLabels } from './eg-data-table-labels';
 
 /**
  * Column-visibility toggle.
  *
  * Reads the table from the nearest `[tanStackTable]` directive — no table
- * input or generics needed. Only columns with an `accessorFn` that can hide
- * are listed (display columns like `select` / `actions` stay fixed).
+ * input or generics needed. Data columns can hide; display columns can opt in.
  */
 @Component({
   selector: 'eg-data-table-view-options',
@@ -30,21 +31,16 @@ import type { HlmTableSize } from '@egose/shadcn-theme-ng/table';
       [hlmDropdownMenuTrigger]="_menu"
     >
       <ng-icon hlm size="sm" name="lucideSettings2" />
-      View
+      {{ _labels.view }}
     </button>
     <ng-template #_menu>
-      <div hlmDropdownMenu class="tw:w-[150px]">
-        <div hlmDropdownMenuLabel>Toggle columns</div>
+      <div hlmDropdownMenu class="tw:min-w-[150px]">
+        <div hlmDropdownMenuLabel>{{ _labels.toggleColumns }}</div>
         <div hlmDropdownMenuSeparator></div>
         @for (column of _hidableColumns(); track column.id) {
-          <button
-            hlmDropdownMenuCheckbox
-            class="tw:capitalize"
-            [checked]="column.getIsVisible()"
-            (triggered)="column.toggleVisibility()"
-          >
+          <button hlmDropdownMenuCheckbox [checked]="column.getIsVisible()" (triggered)="column.toggleVisibility()">
             <hlm-dropdown-menu-checkbox-indicator />
-            {{ column.id }}
+            {{ _columnLabel(column) }}
           </button>
         }
       </div>
@@ -56,19 +52,18 @@ export class EgDataTableViewOptions {
   /** Density of the toggle button. */
   public readonly size = input<HlmTableSize>('default');
 
+  protected readonly _labels: EgDataTableLabels = injectEgDataTableLabels();
   protected readonly _table = injectTableContext();
+  protected readonly _columnLabel = columnLabel;
 
-  /** Height per density; hidden below `lg` like the pager edge buttons. Merged by `hlmButton`. */
+  /** Height per density. The restore control stays available at every viewport size. */
   protected readonly _buttonClass = computed(() =>
-    hlm(
-      'tw:ml-auto tw:hidden tw:lg:flex',
-      this.size() === 'sm' ? 'tw:h-7' : this.size() === 'lg' ? 'tw:h-9' : 'tw:h-8',
-    ),
+    hlm('tw:ml-auto', this.size() === 'sm' ? 'tw:h-7' : this.size() === 'lg' ? 'tw:h-9' : 'tw:h-8'),
   );
 
   protected readonly _hidableColumns = computed(() =>
     this._table()
-      .getAllColumns()
-      .filter((column) => typeof column.accessorFn !== 'undefined' && column.getCanHide()),
+      .getAllLeafColumns()
+      .filter((column) => column.getCanHide() && (column.accessorFn || column.columnDef.enableHiding === true)),
   );
 }

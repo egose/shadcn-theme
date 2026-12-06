@@ -7,6 +7,7 @@ import { lucideArrowDown, lucideArrowUp, lucideChevronsUpDown, lucideEyeOff } fr
 import type { SortDirection } from '@tanstack/angular-table';
 import { hlm } from '@egose/shadcn-theme-ng/utils';
 import type { HlmTableSize } from '@egose/shadcn-theme-ng/table';
+import { injectEgDataTableLabels, type EgDataTableLabels } from './eg-data-table-labels';
 
 /**
  * Minimal column surface `EgDataTableColumnHeader` needs.
@@ -68,17 +69,17 @@ export interface EgSortableColumn {
           <div hlmDropdownMenu>
             <button hlmDropdownMenuItem type="button" (click)="column().toggleSorting(false)">
               <ng-icon hlm size="sm" name="lucideArrowUp" />
-              Asc
+              {{ _labels.ascending }}
             </button>
             <button hlmDropdownMenuItem type="button" (click)="column().toggleSorting(true)">
               <ng-icon hlm size="sm" name="lucideArrowDown" />
-              Desc
+              {{ _labels.descending }}
             </button>
             @if (_canHide()) {
               <div hlmDropdownMenuSeparator></div>
               <button hlmDropdownMenuItem type="button" (click)="column().toggleVisibility(false)">
                 <ng-icon hlm size="sm" name="lucideEyeOff" />
-                Hide
+                {{ _labels.hideColumn }}
               </button>
             }
           </div>
@@ -96,6 +97,7 @@ export class EgDataTableColumnHeader {
   /** Density of the trigger button. */
   public readonly size = input<HlmTableSize>('default');
 
+  protected readonly _labels: EgDataTableLabels = injectEgDataTableLabels();
   protected readonly _sorted = computed(() => this.column().getIsSorted());
 
   /** Hideable only when TanStack allows it (table + column `enableHiding`). Absent `getCanHide` (legacy mocks) means hideable. */

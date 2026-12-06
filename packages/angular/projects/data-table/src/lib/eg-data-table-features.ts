@@ -16,6 +16,7 @@ import {
   type RowData,
   type TableFeatures,
 } from '@tanstack/angular-table';
+import type { ClassValue } from 'clsx';
 
 /**
  * Per-column presentation hints, ported from the React `ColumnMeta` augmentation
@@ -65,7 +66,18 @@ export const defaultEgDataTableFeatures = tableFeatures({
   sortedRowModel,
   filterFns: { includesString },
   sortFns: { alphanumeric, text },
-  columnMeta: {} as { readonly hideInTable?: boolean; readonly thumbnail?: boolean },
+  columnMeta: {} as {
+    readonly hideInTable?: boolean;
+    readonly thumbnail?: boolean;
+    /** Human-readable label for cards and column menus, including custom headers. */
+    readonly label?: string;
+    readonly headerClass?: ClassValue;
+    readonly cellClass?: ClassValue;
+    /** Render this column's body cell as a native row header in table layout. */
+    readonly rowHeader?: boolean;
+    /** Render string results as literal text rather than sanitized HTML. */
+    readonly renderAsText?: boolean;
+  },
 });
 
 /** Feature registry type — pass as first generic arg to `ColumnDef` / `Table` / `Row`. */

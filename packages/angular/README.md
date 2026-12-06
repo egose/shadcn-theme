@@ -167,6 +167,12 @@ export class DemoComponent {
 }
 ```
 
+## Data table upgrade notes
+
+- Display columns (columns without an accessor) now require `enableHiding: true` to be user-hideable. Set it on display columns that users should be able to hide and restore through the View menu, and enable `showColumnToggle` on the table.
+- `resetKey` resets the dataset's table state. Bind `preservePageOnDataChange` separately to keep the client page on refreshes. A dataset reset restores `initialColumnFilters` and reports changed filters through the existing filter outputs.
+- Import `provideEgDataTableLabels` from `@egose/shadcn-theme-ng/data-table` to localize table and pager controls, including accessible names and status text.
+
 ## Searchable multiselect
 
 `EgSearchableMultiselect` provides local, case-insensitive label search, named removable chips, and a `string[]` CVA. Import it directly from its public subpath:
