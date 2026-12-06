@@ -666,9 +666,14 @@ describe('EgDataTable', () => {
     const fixture = TestBed.createComponent(PageSizeHostComponent);
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(fixture.nativeElement.textContent).toContain('Rows per page');
 
-    fixture.debugElement.query(By.css('hlm-select-trigger button')).nativeElement.click();
+    const pager: HTMLElement = fixture.nativeElement.querySelector('eg-data-table-pagination');
+    const trigger = pager.querySelector<HTMLButtonElement>('hlm-select-trigger button')!;
+    const labelId = trigger.getAttribute('aria-labelledby');
+    expect(labelId).toBeTruthy();
+    expect(pager.querySelector(`span[id="${labelId}"]`)?.textContent?.trim()).toBe('Rows per page');
+
+    trigger.click();
     fixture.detectChanges();
     await fixture.whenStable();
     await fixture.whenStable();

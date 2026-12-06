@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { _IdGenerator } from '@angular/cdk/a11y';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { HlmButton } from '@egose/shadcn-theme-ng/button';
 import { HlmIcon } from '@egose/shadcn-theme-ng/icon';
 import { HlmSelectImports } from '@egose/shadcn-theme-ng/select';
@@ -35,9 +36,13 @@ export type EgPaginationNavMode = 'icons' | 'text' | 'both';
       <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-6 tw:gap-y-2 tw:lg:gap-x-8">
         @if (showPageSize()) {
           <div class="tw:flex tw:items-center tw:gap-2">
-            <p class="tw:font-medium {{ _metaTextClass() }}">Rows per page</p>
+            <span [id]="_pageSizeLabelId" class="tw:font-medium {{ _metaTextClass() }}">Rows per page</span>
             <div hlmSelect class="tw:inline-flex" [value]="_pageSize()" (valueChange)="_onPageSizeChange($event)">
-              <hlm-select-trigger class="tw:w-[70px]" [size]="size() === 'sm' ? 'sm' : 'default'">
+              <hlm-select-trigger
+                class="tw:w-[70px]"
+                [size]="size() === 'sm' ? 'sm' : 'default'"
+                [aria-labelledby]="_pageSizeLabelId"
+              >
                 <hlm-select-value />
               </hlm-select-trigger>
               <hlm-select-content *hlmSelectPortal>
@@ -144,6 +149,7 @@ export class EgDataTablePagination {
   /** Density of buttons, trigger, and meta texts. Type scale of buttons is untouched. */
   public readonly size = input<HlmTableSize>('default');
 
+  protected readonly _pageSizeLabelId = inject(_IdGenerator).getId('eg-data-table-page-size-');
   protected readonly _table = injectTableContext();
 
   protected readonly _pageCount = computed(() => this._table().getPageCount());

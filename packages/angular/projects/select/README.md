@@ -173,6 +173,7 @@ Own inputs (it renders an inner `<button brnSelectTrigger brnFieldControlDescrib
 | Input                 | Type                | Default                       | Description                                  |
 | --------------------- | ------------------- | ----------------------------- | -------------------------------------------- |
 | `buttonId`            | `string`            | auto (`hlm-select-trigger-N`) | `id` of the inner button                     |
+| `aria-labelledby`     | `string \| null`    | `null`                        | IDs of elements that label the inner button  |
 | `ariaDescribedby`     | `string \| null`    | `null`                        | `aria-describedby` for the inner button      |
 | `wrapperDisabled`     | `boolean`           | `false`                       | Renders `disabled` attr on the inner button  |
 | `size`                | `'default' \| 'sm'` | `'default'`                   | Height variant (`data-size`; `h-9` vs `h-8`) |
