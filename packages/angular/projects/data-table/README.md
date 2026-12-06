@@ -161,9 +161,7 @@ To replace the built-in grid sort controls, pass `[gridSortTemplate]="sortContro
 ```html
 <ng-template #sortControls let-options="options" let-setSorting="setSorting">
   @for (option of options; track option.id) {
-    <button type="button" (click)="setSorting([{ id: option.id, desc: false }])">
-      {{ option.label }}
-    </button>
+  <button type="button" (click)="setSorting([{ id: option.id, desc: false }])">{{ option.label }}</button>
   }
 </ng-template>
 ```
@@ -215,7 +213,7 @@ const tableLabels = provideEgDataTableLabels({
 | `EgPaginatedResponse` / `EgUnknownTotalPage`         | Server page slices with and without a known total                                                          |
 | `EgDataTablePaginationChange`                        | Zero-based page index, page size, and reason for a pagination change                                       |
 | `EgDataTableGridSortContext`                         | Sort options, current sorting, and setter passed to a custom grid sort template                            |
-| `provideEgDataTableLabels` / `EgDataTableLabels`      | Scoped labels and status formatters for the data table and standalone controls                             |
+| `provideEgDataTableLabels` / `EgDataTableLabels`     | Scoped labels and status formatters for the data table and standalone controls                             |
 | `EgDataTableLayout`                                  | `'table' \| 'grid'`                                                                                        |
 | `EgDataTableImports` / `EgDataTableModule`           | Standalone imports array / NgModule                                                                        |
 
@@ -224,12 +222,12 @@ const tableLabels = provideEgDataTableLabels({
 | `columns` (required), `gridColumns`, `data`, `resetKey`, `getRowId`, `features`                                                                              | Column definitions, rows or a server page, dataset and row identity, and TanStack features. |
 | `manualPagination`, `paginate`, `preservePageOnDataChange`, `resetPageOnSizeChange`, `defaultPageSize`, `hideFooter`, `showPageSize`, `pageSizes`, `navMode` | Paging mode, page retention, and footer controls.                                           |
 | `paginationDisabled`                                                                                                                                         | Disable pager interaction while keeping the footer visible.                                 |
-| `layout`, `gridBreakpoint`, `showLayoutToggle`, `showGridSort`, `gridSortTemplate`, `sorting`                                                               | Manual or responsive layout and shared sorting.                                             |
+| `layout`, `gridBreakpoint`, `showLayoutToggle`, `showGridSort`, `gridSortTemplate`, `sorting`                                                                | Manual or responsive layout and shared sorting.                                             |
 | `showToolbar`, `filterColumnId`, `filterPlaceholder`, `filterLabel`, `showColumnToggle`, `toolbarActions`, `filterRows`, `enableSelection`                   | Filter, column visibility, toolbar content, and selection controls.                         |
 | `isLoading`, `keepRowsWhileLoading`, `loadingTemplate`, `refreshingTemplate`, `emptyMessage`, `caption`                                                      | Loading, refresh, and empty states; table caption.                                          |
 | `size`, `class`, `striped`, `wrapCells`, `rowClass`, `renderAsText`                                                                                          | Density, styling, and literal cell rendering.                                               |
-| `initialSorting`, `initialColumnFilters`, `initialColumnVisibility`                                                                                        | Defaults on creation and on a dataset reset.                                                |
-| `initialRowSelection`                                                                                                                                      | One-time seed, read at creation.                                                            |
+| `initialSorting`, `initialColumnFilters`, `initialColumnVisibility`                                                                                          | Defaults on creation and on a dataset reset.                                                |
+| `initialRowSelection`                                                                                                                                        | One-time seed, read at creation.                                                            |
 
 Outputs: `selectionChange` (also fires once on init), `paginationChange`, `pageChange`, `pageSizeChange`, `rowClick`, `sortingChange`, `columnFiltersChange`, `filterChange` (toolbar input string), `columnVisibilityChange`.
 
