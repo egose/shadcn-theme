@@ -55,6 +55,8 @@ import { injectEgFormSearchableMultiselectConfig } from './form-searchable-multi
         [ariaLabel]="lbl"
         [ariaDescribedby]="describedBy()"
         [class]="$controlClass()"
+        [panelClass]="$panelClass()"
+        [listClass]="$listClass()"
       ></eg-searchable-multiselect>
 
       @if (showError()) {
@@ -151,6 +153,10 @@ export class EgFormSearchableMultiselect {
   userClass = input<ClassValue>('', { alias: 'class' });
   labelClass = input<string>('');
   controlClass = input<string>(''); // for EgMultiselectAutocomplete
+  /** Classes for the portaled picker panel, merged over the configured classes. */
+  panelClass = input<string>('');
+  /** Classes for the scrollable options list, merged over the configured classes. */
+  listClass = input<string>('');
   errorClass = input<string>('');
   hintClass = input<string>('');
 
@@ -162,6 +168,8 @@ export class EgFormSearchableMultiselect {
   $controlClass = computed(() =>
     hlm('tw:w-full', this._shared.controlClass, this._config.controlClass, this.controlClass()),
   );
+  $panelClass = computed(() => hlm(this._config.panelClass, this.panelClass()));
+  $listClass = computed(() => hlm(this._config.listClass, this.listClass()));
   $errorClass = computed(() => hlm('tw:mt-0', this._shared.errorClass, this._config.errorClass, this.errorClass()));
   $hintClass = computed(() => hlm('tw:mt-0', this._shared.hintClass, this._config.hintClass, this.hintClass()));
 

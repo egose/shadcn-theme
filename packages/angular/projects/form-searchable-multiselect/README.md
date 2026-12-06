@@ -24,7 +24,8 @@ import { EgFormSearchableMultiselect } from '@egose/shadcn-theme-ng/form-searcha
 
 ## Imports
 
-The public API (`src/public-api.ts`) exports exactly one symbol — the standalone component. There is no `*Imports` array and no `*Module` for this subpath; import the component class directly.
+Import the standalone component directly; there is no `*Imports` array or `*Module` for this subpath. The same subpath
+exports `provideEgFormSearchableMultiselectConfig` and the `EgFormSearchableMultiselectConfig` type.
 
 ```ts
 import { EgFormSearchableMultiselect } from '@egose/shadcn-theme-ng/form-searchable-multiselect';
@@ -94,7 +95,9 @@ Real selectors involved: `eg-form-searchable-multiselect` (this wrapper), `eg-fo
 | `showSearch`          | `boolean \| undefined` | `undefined`              | Whether the popover renders its search field; unset defers to the global config, then shown. Forwarded to the inner multiselect.                                                                 |
 | `class` (`userClass`) | `ClassValue`           | `''`                     | Extra classes for the host (merged over `tw:w-full`).                                                                                                                                            |
 | `labelClass`          | `string`               | `''`                     | Extra classes for the `<label>` (merged over `tw:mb-1 tw:gap-0`).                                                                                                                                |
-| `controlClass`        | `string`               | `''`                     | Extra classes for the inner multiselect (merged over `tw:w-full`).                                                                                                                               |
+| `controlClass`        | `string`               | `''`                     | Extra classes for the inner multiselect host (merged over `tw:w-full`).                                                                                                                          |
+| `panelClass`          | `string`               | `''`                     | Extra classes for the portaled popover panel, merged over configured `panelClass`.                                                                                                               |
+| `listClass`           | `string`               | `''`                     | Extra classes for the scrollable options list, merged over configured `listClass`.                                                                                                               |
 | `errorClass`          | `string`               | `''`                     | Extra classes for `<hlm-error>` (merged over `tw:mt-0`).                                                                                                                                         |
 | `hintClass`           | `string`               | `''`                     | Extra classes for `<hlm-hint>` (merged over `tw:mt-0`).                                                                                                                                          |
 
@@ -371,22 +374,46 @@ export class ProgrammaticExample {
 
 No component-specific CSS variables; styling flows through the shared theme tokens (`--radius`, `--popover`, `--ring`, …) consumed by the inner popover/checkbox classes. Use `class` / `labelClass` / `controlClass` / `errorClass` / `hintClass` to append utilities.
 
-Global defaults per styling slot and visibility toggle via the wrapper config (precedence: library base < global config < per-instance):
+Use `panelClass` to style the portaled popover panel and `listClass` to style the scrollable options list inside it.
+Without overrides, the panel still uses `w-64 p-2` and the list uses `max-h-60` with automatic scrolling.
+
+`EgFormSearchableMultiselectConfig` accepts `panelClass?: string` and `listClass?: string` alongside its other styling
+and visibility settings. For conflicting panel or list utilities, the field input wins over the provider config, which
+wins over the library defaults. Nonconflicting utilities are kept. Omit an input or pass `''` to use the configured
+classes, or the library defaults if none are configured for that input.
+
+For application-wide defaults on form wrappers, add the provider to `app.config.ts`:
 
 ```ts
+import type { ApplicationConfig } from '@angular/core';
 import { provideEgFormSearchableMultiselectConfig } from '@egose/shadcn-theme-ng/form-searchable-multiselect';
 
-await bootstrapApplication(App, {
+export const appConfig: ApplicationConfig = {
   providers: [
     provideEgFormSearchableMultiselectConfig({
-      controlClass: 'tw:text-sm',
-      labelClass: 'tw:font-medium',
-      showSearch: false,
-      showSelectedChips: false,
+      panelClass: 'w-80 p-3',
+      listClass: 'max-h-72',
     }),
   ],
-});
+};
 ```
+
+In the [basic reactive form](#1-basic-reactive-form), this field overrides the configured width and list height while
+keeping `p-3`. The maximum width caps the panel on narrow screens.
+
+```html
+<eg-form-searchable-multiselect
+  controlName="tags"
+  label="Tags"
+  [options]="tagOptions"
+  panelClass="w-[32rem] max-w-[calc(100vw-2rem)]"
+  listClass="max-h-80"
+/>
+```
+
+Use unprefixed utilities in both the provider and the template with `@egose/shadcn-theme-ng`. With the
+`@egose/shadcn-theme-ng-tw/form-searchable-multiselect` subpath, put `tw:` before each utility, for example
+`tw:w-[32rem] tw:max-w-[calc(100vw-2rem)]` and `tw:max-h-80`.
 
 ## Related subpaths
 

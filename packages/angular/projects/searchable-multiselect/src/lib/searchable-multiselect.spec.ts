@@ -3,8 +3,32 @@ import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
+import { HlmPopover, HlmPopoverContent, HlmPopoverPortal, HlmPopoverTrigger } from '@egose/shadcn-theme-ng/popover';
 import { configureLibraryTestBed, settleDom } from '../../../../test/setup';
 import { EgSearchableMultiselect, SelectOption } from './searchable-multiselect';
+
+const overlay = () => TestBed.inject(OverlayContainer).getContainerElement();
+const panelFor = (trigger: HTMLButtonElement) =>
+  overlay().querySelector<HTMLElement>(`[id="${trigger.getAttribute('aria-controls')}"] hlm-popover-content`)!;
+const optionsList = (panel: HTMLElement) => panel.querySelector('[role="checkbox"]')!.closest('label')!.parentElement!;
+
+function expectPanelSize(panel: HTMLElement, ...classes: string[]): void {
+  const sizeClasses = Array.from(panel.classList).filter((name) => /^tw:(w|max-w|p)-/.test(name));
+  expect(sizeClasses).toEqual(jasmine.arrayWithExactContents(classes));
+}
+
+function expectOptionsListClasses(list: HTMLElement, heightClass: string, ...extraClasses: string[]): void {
+  expect(Array.from(list.classList)).toEqual(
+    jasmine.arrayWithExactContents([
+      heightClass,
+      'tw:overflow-auto',
+      'tw:flex',
+      'tw:flex-col',
+      'tw:gap-1',
+      ...extraClasses,
+    ]),
+  );
+}
 
 describe('EgSearchableMultiselect value ownership', () => {
   let fixture: ComponentFixture<EgSearchableMultiselect>;
@@ -22,11 +46,8 @@ describe('EgSearchableMultiselect value ownership', () => {
   const openOptions = async () => {
     trigger().click();
     await fixture.whenStable();
-    return Array.from(
-      TestBed.inject(OverlayContainer).getContainerElement().querySelectorAll<HTMLElement>('[role="checkbox"]'),
-    );
+    return visibleOptions();
   };
-  const overlay = () => TestBed.inject(OverlayContainer).getContainerElement();
   const searchInput = () => overlay().querySelector<HTMLInputElement>('input[type="search"]')!;
   const visibleOptions = () => Array.from(overlay().querySelectorAll<HTMLButtonElement>('[role="checkbox"]'));
   const searchFor = async (query: string) => {
@@ -47,6 +68,73 @@ describe('EgSearchableMultiselect value ownership', () => {
     fixture.componentInstance.registerOnTouched(onTouched);
   });
   afterEach(() => fixture.destroy());
+
+  it('renders the default panel dimensions and scrollable options layout in the overlay', async () => {
+    fixture.componentRef.setInput('options', [{ value: 'a', label: 'Alpha' }]);
+    fixture.detectChanges();
+    await openOptions();
+    await settleDom();
+
+    const panel = panelFor(trigger());
+    expectPanelSize(panel, 'tw:w-64', 'tw:p-2');
+    expect(panel.classList).toContain('tw:bg-popover');
+    expectOptionsListClasses(optionsList(panel), 'tw:max-h-60');
+  });
+
+  it('updates and clears panel and list overrides independently while open without changing selection', async () => {
+    fixture.componentRef.setInput('options', [
+      { value: 'a', label: 'Alpha' },
+      { value: 'b', label: 'Beta' },
+    ]);
+    fixture.componentInstance.writeValue(['a']);
+    fixture.componentRef.setInput('panelClass', 'tw:w-[32rem] tw:max-w-[calc(100vw-2rem)] picker-panel');
+    fixture.componentRef.setInput('listClass', 'tw:max-h-80 picker-list');
+    fixture.detectChanges();
+    await openOptions();
+    await settleDom();
+
+    const panel = panelFor(trigger());
+    const list = optionsList(panel);
+    const setClass = async (input: 'panelClass' | 'listClass', value: string) => {
+      fixture.componentRef.setInput(input, value);
+      await fixture.whenStable();
+      await settleDom();
+    };
+
+    expectPanelSize(panel, 'tw:w-[32rem]', 'tw:max-w-[calc(100vw-2rem)]', 'tw:p-2');
+    expect(panel.classList).toContain('picker-panel');
+    expectOptionsListClasses(list, 'tw:max-h-80', 'picker-list');
+
+    await setClass('panelClass', 'tw:w-96 tw:p-6');
+    expectPanelSize(panel, 'tw:w-96', 'tw:p-6');
+    expect(panel.classList).not.toContain('picker-panel');
+    expectOptionsListClasses(list, 'tw:max-h-80', 'picker-list');
+
+    await setClass('listClass', 'tw:max-h-96');
+    expectOptionsListClasses(list, 'tw:max-h-96');
+    expectPanelSize(panel, 'tw:w-96', 'tw:p-6');
+
+    await setClass('panelClass', 'tw:w-96');
+    expectPanelSize(panel, 'tw:w-96', 'tw:p-2');
+    await setClass('panelClass', 'tw:w-96 tw:p-6');
+    expectPanelSize(panel, 'tw:w-96', 'tw:p-6');
+    await setClass('panelClass', 'tw:p-6');
+    expectPanelSize(panel, 'tw:w-64', 'tw:p-6');
+
+    await setClass('listClass', '');
+    expectOptionsListClasses(list, 'tw:max-h-60');
+    expectPanelSize(panel, 'tw:w-64', 'tw:p-6');
+    await setClass('panelClass', '');
+    expectPanelSize(panel, 'tw:w-64', 'tw:p-2');
+    expect(panelFor(trigger())).toBe(panel);
+    expect(optionsList(panel)).toBe(list);
+
+    expect(chipLabels()).toEqual(['Alpha']);
+    expect(visibleOptions().map((option) => option.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+    expect(changes).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onTouched).not.toHaveBeenCalled();
+  });
 
   it('names each option from its own unique nested label across filtering and relabeling', async () => {
     fixture.componentRef.setInput('options', [
@@ -518,8 +606,67 @@ class StandaloneHost {
   readonly update = jasmine.createSpy('update').and.callFake((values: string[]) => this.value.set([...values]));
 }
 
+@Component({
+  imports: [EgSearchableMultiselect, HlmPopover, HlmPopoverContent, HlmPopoverPortal, HlmPopoverTrigger],
+  template: `
+    <hlm-popover id="other-popover" [closeOnOutsidePointerEvents]="false">
+      <button hlmPopoverTrigger>Open other popover</button>
+      <hlm-popover-content *hlmPopoverPortal="let ctx">Other popover</hlm-popover-content>
+    </hlm-popover>
+    <eg-searchable-multiselect
+      [options]="options"
+      class="picker-host"
+      panelClass="tw:w-96 picker-panel"
+      listClass="tw:max-h-80 picker-list"
+    />
+    <eg-searchable-multiselect [options]="options" />
+  `,
+})
+class OverlayClassesHost {
+  readonly options: SelectOption[] = [{ value: 'a', label: 'Alpha' }];
+}
+
 describe('EgSearchableMultiselect form and standalone bindings', () => {
   beforeEach(() => configureLibraryTestBed());
+
+  it('applies styling inputs only to the matching portaled panel and list', async () => {
+    const fixture = TestBed.createComponent(OverlayClassesHost);
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    const otherTrigger = host.querySelector<HTMLButtonElement>('#other-popover button')!;
+    const [styledPicker, defaultPicker] = Array.from(host.querySelectorAll('eg-searchable-multiselect'));
+    const styledTrigger = styledPicker.querySelector<HTMLButtonElement>('button[hlmpopovertrigger]')!;
+    const defaultTrigger = defaultPicker.querySelector<HTMLButtonElement>('button[hlmpopovertrigger]')!;
+    const click = async (button: HTMLButtonElement) => {
+      button.click();
+      await fixture.whenStable();
+      await settleDom();
+    };
+
+    await click(otherTrigger);
+    await click(styledTrigger);
+    const otherPanel = panelFor(otherTrigger);
+    const styledPanel = panelFor(styledTrigger);
+    const list = optionsList(styledPanel);
+    expectPanelSize(otherPanel, 'tw:w-72', 'tw:p-4');
+    expectPanelSize(styledPanel, 'tw:w-96', 'tw:p-2');
+    expectOptionsListClasses(list, 'tw:max-h-80', 'picker-list');
+    expect(Array.from(overlay().querySelectorAll('.picker-panel, .picker-list'))).toEqual([styledPanel, list]);
+    expect(styledPicker.className).toBe('picker-host');
+    expect(host.querySelector('.picker-panel, .picker-list')).toBeNull();
+    expect(styledTrigger.classList).not.toContain('tw:w-96');
+    expect(styledTrigger.classList).not.toContain('tw:max-h-80');
+
+    await click(styledTrigger);
+    await click(defaultTrigger);
+    const defaultPanel = panelFor(defaultTrigger);
+    expectPanelSize(defaultPanel, 'tw:w-64', 'tw:p-2');
+    expectOptionsListClasses(optionsList(defaultPanel), 'tw:max-h-60');
+    expect(panelFor(otherTrigger)).toBe(otherPanel);
+    expectPanelSize(otherPanel, 'tw:w-72', 'tw:p-4');
+    expect(overlay().querySelector('.picker-panel, .picker-list')).toBeNull();
+    fixture.destroy();
+  });
 
   it('integrates CVA writes, reset, touch, disable and user changes without feedback loops', async () => {
     const fixture = TestBed.createComponent(ReactiveHost);

@@ -2,7 +2,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  Directive,
   forwardRef,
+  inject,
   input,
   linkedSignal,
   output,
@@ -12,12 +14,24 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { HlmPopover, HlmPopoverContent, HlmPopoverPortal, HlmPopoverTrigger } from '@egose/shadcn-theme-ng/popover';
 import { HlmButton } from '@egose/shadcn-theme-ng/button';
 import { HlmCheckbox } from '@egose/shadcn-theme-ng/checkbox';
-import { hlm } from '@egose/shadcn-theme-ng/utils';
+import { classes, hlm } from '@egose/shadcn-theme-ng/utils';
 import { ClassValue } from 'clsx';
 
 export interface SelectOption {
   label: string;
   value: string;
+}
+
+@Directive({
+  selector: 'hlm-popover-content[egMultiselectPanel]',
+  hostDirectives: [HlmPopoverContent],
+})
+class EgMultiselectPanel {
+  constructor() {
+    const multiselect = inject(EgSearchableMultiselect);
+    // The host directive registers its defaults first. Use the same class manager for live overrides.
+    classes(() => hlm('tw:w-64 tw:p-2', multiselect.panelClass()));
+  }
 }
 
 /**
@@ -30,7 +44,7 @@ export interface SelectOption {
 @Component({
   selector: 'eg-searchable-multiselect',
   standalone: true,
-  imports: [HlmPopover, HlmPopoverTrigger, HlmPopoverContent, HlmPopoverPortal, HlmButton, HlmCheckbox],
+  imports: [HlmPopover, HlmPopoverTrigger, EgMultiselectPanel, HlmPopoverPortal, HlmButton, HlmCheckbox],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [
     {
@@ -93,7 +107,7 @@ export interface SelectOption {
           {{ selectedItems().length }} selected
         </button>
 
-        <hlm-popover-content class="tw:w-64 tw:p-2" *hlmPopoverPortal="let ctx">
+        <hlm-popover-content *hlmPopoverPortal="let ctx" egMultiselectPanel>
           @if (showSearch()) {
             <label class="tw:flex tw:flex-col tw:gap-1 tw:text-sm">
               <span>{{ searchLabel() }}</span>
@@ -109,7 +123,7 @@ export interface SelectOption {
               />
             </label>
           }
-          <div class="tw:max-h-60 tw:overflow-auto tw:flex tw:flex-col tw:gap-1">
+          <div [class]="_listClass()">
             @for (option of filteredOptions(); track option.value) {
               <label
                 class="tw:flex tw:items-center tw:gap-2 tw:cursor-pointer tw:px-2 tw:py-1 tw:rounded-sm tw:hover:bg-secondary"
@@ -156,6 +170,10 @@ export class EgSearchableMultiselect implements ControlValueAccessor {
   ariaDescribedby = input<string | null>(null);
 
   userClass = input<ClassValue>('', { alias: 'class' });
+  /** Classes on the portaled popover content, merged with its default width and padding. */
+  panelClass = input<string>('');
+  /** Classes on the scrollable options list, merged with its default height and layout. */
+  listClass = input<string>('');
 
   /** Standalone selected IDs. New input arrays replace local edits; ignored after the first CVA writeValue. */
   value = input<string[]>([]);
@@ -179,6 +197,9 @@ export class EgSearchableMultiselect implements ControlValueAccessor {
   });
 
   protected readonly _hostClass = computed(() => hlm(this.userClass()));
+  protected readonly _listClass = computed(() =>
+    hlm('tw:max-h-60 tw:overflow-auto tw:flex tw:flex-col tw:gap-1', this.listClass()),
+  );
 
   protected updateSearch(query: string): void {
     if (this.disabledState()) return;

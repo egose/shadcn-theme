@@ -69,14 +69,17 @@ Renders (internally — you do not write this yourself):
     <button hlmPopoverTrigger hlmButton>N selected</button>
     <hlm-popover-content>
       <label>Search options <input type="search" /></label>
-      <label><!-- <hlm-checkbox> per option + label text --></label>
+      <div>
+        <label><!-- <hlm-checkbox> per option + label text --></label>
+      </div>
       <div role="status" aria-live="polite"><!-- No matching options, when empty --></div>
     </hlm-popover-content>
   </hlm-popover>
 </eg-searchable-multiselect>
 ```
 
-Real selector: `eg-searchable-multiselect` (element). The `✕` chip buttons and popover trigger honor the disabled state; the popover panel is `tw:w-64` with a `tw:max-h-60` scrolling option list.
+Real selector: `eg-searchable-multiselect` (element). The `✕` chip buttons and popover trigger honor the disabled state.
+The popover panel is portaled, with a separate scrollable list for the options.
 
 ## API reference
 
@@ -95,6 +98,8 @@ Real selector: `eg-searchable-multiselect` (element). The `✕` chip buttons and
 | `ariaLabel`           | `string \| undefined` | `undefined`              | `aria-label` for the trigger button                                                                     |
 | `ariaDescribedby`     | `string \| null`      | `null`                   | `aria-describedby` for the trigger button                                                               |
 | `class` (`userClass`) | `ClassValue`          | `''`                     | Extra classes on the host                                                                               |
+| `panelClass`          | `string`              | `''`                     | Extra classes on the portaled popover panel                                                             |
+| `listClass`           | `string`              | `''`                     | Extra classes on the scrollable options list                                                            |
 
 | Output        | Type       | Description                                                      |
 | ------------- | ---------- | ---------------------------------------------------------------- |
@@ -345,7 +350,25 @@ export class AsyncMultiComponent {
 
 ## Theming / CSS variables
 
-Class-driven (chips, popover panel, checkbox rows). Extend via the `class` input on the host; inner popover width (`tw:w-64`) and list height (`tw:max-h-60`) are fixed in the template.
+Use `class` to style the host, `panelClass` for the portaled `<hlm-popover-content>`, and `listClass` for the scrollable
+options list inside the panel. The search field and empty message are outside the list. Trigger sizing is unchanged.
+
+The panel still defaults to `w-64 p-2` and the list to `max-h-60 overflow-auto flex flex-col gap-1`. Conflicting utilities
+override the defaults for that element, and other defaults are kept. Omit either input or pass `''` to use its defaults.
+
+This example widens the panel for long labels, caps its width on narrow screens, and raises the list's maximum height:
+
+```html
+<eg-searchable-multiselect
+  [options]="frameworks"
+  ariaLabel="Frameworks"
+  panelClass="w-[32rem] max-w-[calc(100vw-2rem)]"
+  listClass="max-h-80"
+/>
+```
+
+Use unprefixed utilities with `@egose/shadcn-theme-ng`. With `@egose/shadcn-theme-ng-tw`, put `tw:` before each utility:
+`panelClass="tw:w-[32rem] tw:max-w-[calc(100vw-2rem)]"` and `listClass="tw:max-h-80"`.
 
 ## Related subpaths
 

@@ -8,6 +8,8 @@ export interface EgFormSearchableMultiselectConfig {
    */
   labelClass?: string;
   controlClass?: string;
+  panelClass?: string;
+  listClass?: string;
   errorClass?: string;
   hintClass?: string;
   /**

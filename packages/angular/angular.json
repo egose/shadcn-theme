@@ -2265,5 +2265,8 @@
         }
       }
     }
+  },
+  "cli": {
+    "analytics": false
   }
 }
